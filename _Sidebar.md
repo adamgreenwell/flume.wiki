@@ -15,5 +15,6 @@
 
 **Project**
 - [[Roadmap]]
+- [[Phase-1-Plan]]
 - [Issues](https://github.com/adamgreenwell/flume/issues)
 - [Board](https://github.com/users/adamgreenwell/projects/8)
