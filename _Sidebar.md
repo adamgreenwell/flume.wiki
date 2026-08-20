@@ -12,6 +12,7 @@
 - [[Architecture]]
 - [[Torrent-Engine-Notes]]
 - [[CI-CD-and-Releases]]
+- [[Signing-and-Distribution]]
 
 **Project**
 - [[Roadmap]]
