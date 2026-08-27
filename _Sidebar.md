@@ -6,10 +6,12 @@
 - [[Getting-Started]]
 - [[User-Guide]]
 - [[Platform-Notes]]
+- [[Smoke-Test-Checklist]]
 
 **Developing**
 - [[Development-Setup]]
 - [[Architecture]]
+- [[Design-System]]
 - [[Torrent-Engine-Notes]]
 - [[CI-CD-and-Releases]]
 - [[Signing-and-Distribution]]
