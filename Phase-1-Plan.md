@@ -133,7 +133,7 @@ Resist the temptation to emit per-torrent events.
 - [ ] Add a Linux ISO by magnet and by `.torrent`, choosing files first
 - [ ] Pause, resume, and remove work, with delete-files confirmation
 - [ ] Settings persist and take effect without a relaunch
-- [ ] Kill and relaunch mid-download resumes without full re-hash
+- [x] Kill and relaunch mid-download resumes without full re-hash
 - [x] Telemetry is event-based and batched at ~1 Hz
 - [x] All CI gates green; new engine logic covered by tests
 - [x] Wiki User Guide updated to describe what actually shipped
@@ -145,22 +145,49 @@ restart and a mid-download kill, resuming correctly each time. That is most of
 the first and fourth boxes, but neither is ticked yet and the reasons are worth
 keeping:
 
-**The first box asks for a Linux ISO by magnet _and_ by `.torrent`.** One real
-torrent by one route is not both routes, and the add flow differs between them —
-a magnet resolves metadata from peers before the file picker can show anything.
+**The first box asks for a Linux ISO by magnet _and_ by `.torrent`.** The
+`.torrent` route is done — a Debian ISO added, completed, and seeded. The magnet
+route is not, and it is not a formality.
 
-**The fourth box asks for resume _without a full re-hash_,** which is a stronger
-claim than resume. The mechanism is configured — `fastresume: true` on
-`SessionOptions`, and a `RunEvent::Exit` hook that calls `session.stop()` to
-flush the bitfield — but a **kill never reaches that hook**, so a killed process
-leaves no fast-resume state and librqbit rebuilds the bitfield by hashing. A
-kill that resumes correctly therefore proves recovery, not fast-resume.
+Both converge on the same `list_only: true` preview, but they reach it
+differently: a `.torrent` is `AddTorrent::from_bytes` and has its metadata in
+hand, so the listing returns near-instantly. A magnet is `AddTorrent::from_url`
+and has to fetch metadata **from peers over the DHT** before any file listing
+can exist.
 
-A re-hash is visible: it shows as the `Checking` state. To close this box, quit
-cleanly rather than killing, relaunch, and watch whether a large torrent enters
-`Checking` at all. A clean quit that still re-checks would mean the flush is not
-doing its job, which is a real bug rather than expected behaviour — and it is
-what was observed once on a completed torrent.
+The engine side of that is already covered by
+`magnet_resolves_real_metadata_over_the_dht` (`#[ignore]`d — it needs real
+peers). What no test covers is the UI across a preview that takes seconds
+rather than milliseconds. Worth watching when it is run:
+
+- what the add dialog shows while metadata resolves, rather than after
+- that the DHT reads **Ready** first; a magnet added while **Connecting** sits
+  waiting, which the User Guide already warns about
+- a magnet nobody is seeding — whether that surfaces as an error or hangs
+
+**The fourth box is met.** Verified on a real Debian torrent: a mid-download
+kill resumed correctly, and a clean quit relaunches straight into seeding with
+no `Checking` state.
+
+The mechanism, since "it looked fast" is not evidence on its own:
+
+- `fastresume: true` on `SessionOptions`. librqbit defaults it to **false**, and
+  with it false the JSON store is paired with `NonPersistentBitVFactory` and
+  every launch re-hashes everything.
+- The bitfield is flushed **during** the download, not only at exit.
+  `on_piece_completed` accumulates `unflushed_bitv_bytes` and flushes every
+  16 MiB, synchronously again when the torrent finishes, and once more on
+  `Drop`. A killed process therefore leaves a bitfield at most 16 MiB stale, so
+  a kill costs re-downloading up to 16 MiB — not re-hashing the torrent.
+- `RunEvent::Exit` calling `session.stop()` is the final tidy-up rather than the
+  thing that makes this work. An earlier version of this note had that backwards
+  and concluded a kill must re-hash; it does not.
+
+The state is observable rather than inferred: `<info-hash>.bitv` in the app data
+directory is the persisted bitfield, and it is what a relaunch loads instead of
+hashing. On a finished torrent every bit is set.
+
+A re-hash, when it does happen, shows as the `Checking` state.
 
 ## Open questions for Phase 2
 
